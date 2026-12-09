@@ -636,7 +636,13 @@ func (h *x11EventHandler) handleEvents() bool {
 					w.ibus.SetCursorLocation(pos)
 				}
 			}
-			if !handledByIME {
+			// A command modifier makes the key a shortcut for the application rather than text
+			// for the IME, so deliver it even when the IME took it. Without this a shortcut
+			// such as Ctrl+S is unreachable while a preedit is open: ibus-kkc claims every
+			// key press while composing, so the key never reached the application
+			// (notepad-go U-LNX-5). The IME still sees the key: nothing is taken away from it,
+			// and AltGr text entry is unaffected because it sets a level, not one of these mods.
+			if !handledByIME || w.xkb.Modifiers()&(key.ModCtrl|key.ModAlt|key.ModSuper) != 0 {
 				for _, e := range events {
 					if ee, ok := e.(key.EditEvent); ok {
 						w.w.EditorInsert(ee.Text)

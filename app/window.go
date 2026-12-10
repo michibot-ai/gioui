@@ -117,6 +117,9 @@ type eventSummary struct {
 	framePending bool
 	closing      *ClosingEvent
 	destroy      *DestroyEvent
+	// fileDrops are file drops waiting to be handed to the application, in arrival order. They are kept
+	// apart from view so a drop cannot overwrite a pending view event (which carries the window handle).
+	fileDrops []FileDropEvent
 }
 
 type callbacks struct {
@@ -576,6 +579,10 @@ func (w *Window) nextEvent() (event.Event, bool) {
 		// If the user didn't call FrameEvent.Event, process
 		// an empty frame.
 		w.processFrame(new(op.Ops), nil)
+	case len(s.fileDrops) > 0:
+		e := s.fileDrops[0]
+		s.fileDrops = s.fileDrops[1:]
+		return e, true
 	case s.view != nil:
 		e := *s.view
 		s.view = nil
@@ -687,6 +694,8 @@ func (w *Window) processEvent(e event.Event) bool {
 			w.updateAnimation()
 		}
 		return handled
+	case FileDropEvent:
+		w.coalesced.fileDrops = append(w.coalesced.fileDrops, e2)
 	case event.Event:
 		focusDir := key.FocusDirection(-1)
 		if e, ok := e2.(key.Event); ok && e.State == key.Press {

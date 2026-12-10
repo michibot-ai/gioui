@@ -207,6 +207,9 @@ func (w *window) init() error {
 	if err := windows.EnableMouseInPointer(1); err != nil {
 		return err
 	}
+	// Files dragged from the shell (Explorer) arrive as WM_DROPFILES; without this the window never
+	// receives them. The message is turned into a "text/uri-list" transfer event below.
+	windows.DragAcceptFiles(hwnd, true)
 	w.hdc, err = windows.GetDC(hwnd)
 	if err != nil {
 		windows.DestroyWindow(hwnd)
@@ -509,6 +512,15 @@ func windowProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr
 	case windows.WM_IME_ENDCOMPOSITION:
 		w.w.SetComposingRegion(key.Range{Start: -1, End: -1})
 		return windows.TRUE
+	case windows.WM_DROPFILES:
+		hDrop := syscall.Handle(wParam)
+		defer windows.DragFinish(hDrop)
+		if point, inClient := windows.DragQueryPoint(hDrop); inClient {
+			if paths := dragQueryFiles(hDrop); len(paths) > 0 {
+				w.processFileDropEvent(f32.Pt(float32(point.X), float32(point.Y)), paths)
+			}
+		}
+		return 0
 	case windows.WM_COPYDATA:
 		data := (*windows.CopyDataStruct)(unsafe.Pointer(lParam))
 		switch data.DwData {
@@ -851,6 +863,26 @@ func (w *window) processDataEvent(content string) {
 			return io.NopCloser(strings.NewReader(content))
 		},
 	})
+}
+
+// processFileDropEvent hands the files dropped on the window to the application. v0.10.3's input router
+// has no path for a platform-originated transfer event (its DataEvent reaches only a clipboard reader),
+// so the drop is a FileDropEvent on the window's own event loop instead; the application opens it.
+func (w *window) processFileDropEvent(pos f32.Point, paths []string) {
+	w.ProcessEvent(FileDropEvent{Position: pos, Paths: paths})
+}
+
+// dragQueryFiles reads the names of the files a WM_DROPFILES handle carries.
+func dragQueryFiles(hDrop syscall.Handle) []string {
+	count := windows.DragQueryFile(hDrop, 0xffffffff, nil)
+	var paths []string
+	for i := uint32(0); i < count; i++ {
+		size := windows.DragQueryFile(hDrop, i, nil)
+		buf := make([]uint16, size+1)
+		windows.DragQueryFile(hDrop, i, buf)
+		paths = append(paths, syscall.UTF16ToString(buf))
+	}
+	return paths
 }
 
 func (w *window) Configure(options []Option) {

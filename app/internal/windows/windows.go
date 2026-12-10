@@ -348,6 +348,7 @@ const (
 	WM_COPYDATA              = 0x004A
 	WM_CREATE                = 0x0001
 	WM_DPICHANGED            = 0x02E0
+	WM_DROPFILES             = 0x0233
 	WM_DESTROY               = 0x0002
 	WM_ERASEBKGND            = 0x0014
 	WM_GETMINMAXINFO         = 0x0024
@@ -517,6 +518,12 @@ var (
 
 	dwmapi                        = syscall.NewLazySystemDLL("dwmapi")
 	_DwmExtendFrameIntoClientArea = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
+
+	shell32          = syscall.NewLazySystemDLL("shell32")
+	_DragAcceptFiles = shell32.NewProc("DragAcceptFiles")
+	_DragQueryFileW  = shell32.NewProc("DragQueryFileW")
+	_DragQueryPoint  = shell32.NewProc("DragQueryPoint")
+	_DragFinish      = shell32.NewProc("DragFinish")
 )
 
 func AdjustWindowRectEx(r *Rect, dwStyle uint32, bMenu int, dwExStyle uint32) {
@@ -1026,4 +1033,37 @@ func (p *WindowPlacement) Set(Left, Top, Right, Bottom int) {
 	p.rcNormalPosition.Top = int32(Top)
 	p.rcNormalPosition.Right = int32(Right)
 	p.rcNormalPosition.Bottom = int32(Bottom)
+}
+
+// DragAcceptFiles enables or disables file drops for a window.
+func DragAcceptFiles(hwnd syscall.Handle, accept bool) {
+	var enabled uintptr
+	if accept {
+		enabled = 1
+	}
+	_DragAcceptFiles.Call(uintptr(hwnd), enabled)
+}
+
+// DragQueryFile is the number of dropped files when index is 0xffffffff, and otherwise the name of
+// the file at index written into buf (the returned count is the length in UTF-16 units).
+func DragQueryFile(hDrop syscall.Handle, index uint32, buf []uint16) uint32 {
+	r, _, _ := _DragQueryFileW.Call(
+		uintptr(hDrop),
+		uintptr(index),
+		uintptr(unsafe.Pointer(unsafe.SliceData(buf))),
+		uintptr(len(buf)),
+	)
+	return uint32(r)
+}
+
+// DragQueryPoint reports the drop position and whether it is in the client area.
+func DragQueryPoint(hDrop syscall.Handle) (Point, bool) {
+	var point Point
+	r, _, _ := _DragQueryPoint.Call(uintptr(hDrop), uintptr(unsafe.Pointer(&point)))
+	return point, r != 0
+}
+
+// DragFinish releases the drop handle.
+func DragFinish(hDrop syscall.Handle) {
+	_DragFinish.Call(uintptr(hDrop))
 }

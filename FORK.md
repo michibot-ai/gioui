@@ -47,7 +47,29 @@ the preedit — which is what proves it had been composing. Composition,
 conversion (`Space` -> `日本語`) and commit (`Enter`) still work, and with the
 engine off ASCII arrives unchanged.
 
+## The third change (np3): files dropped from Explorer on Windows
+
+Upstream Gio v0.10.3 has no Windows file-drop receiver at all: `IDropTarget`,
+`RegisterDragDrop`, `WM_DROPFILES`, `DragAcceptFiles` and `CF_HDROP` appear
+nowhere in the module, so a file dragged from Explorer onto a window did
+nothing. Windows sends `WM_DROPFILES`; the window now calls `DragAcceptFiles`,
+answers `WM_DROPFILES` by reading the dropped names (`DragQueryFile`) and posts
+an `app.FileDropEvent` (position plus paths) on the window's own event loop.
+
+`FileDropEvent` is the fork's own event, not a `transfer.DataEvent`. v0.10.3's
+input router delivers a platform-originated `transfer.DataEvent` only to a
+clipboard reader (`clipboardQueue.Push` hands it to the tags that issued a
+`clipboard.ReadCmd`), so a drop could not reach an ordinary `transfer.Target`.
+Upstream fixed this after v0.10.3 by adding `input.DropEvent` and
+`Router.AcceptsTransfer`; np3 carries the smaller app-level event instead,
+which keeps the change inside `app`.
+
+`app/internal/windows` gains the shell32 entry points (`DragAcceptFiles`,
+`DragQueryFileW`, `DragQueryPoint`, `DragFinish`) and `WM_DROPFILES`.
+
 ## Version
 
 Tagged `v0.10.3-np1` from upstream v0.10.3 with only `app/os_windows.go` changed;
-`v0.10.3-np2` adds the X11 change above, so np2 differs from np1 in `app/os_x11.go` only.
+`v0.10.3-np2` adds the X11 change above, so np2 differs from np1 in `app/os_x11.go` only;
+`v0.10.3-np3` adds the Windows file drop above (`app/filedrop.go`, `app/os_windows.go`,
+`app/window.go`, `app/internal/windows/windows.go`) on top of np2.

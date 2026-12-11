@@ -1149,10 +1149,18 @@ func Java_org_gioui_GioView_imeToUTF16(env *C.JNIEnv, class C.jclass, handle C.j
 func (w *window) EditorStateChanged(old, new editorState) {
 	runInJVM(javaVM(), func(env *C.JNIEnv) {
 		if old.Snippet != new.Snippet {
+			if imeDiagOn {
+				imeDiag("BRANCH=1 restartInput old.Snip[%s] new.Snip[%s] old.Sel=%v new.Sel=%v",
+					imeSnipDesc(old.Snippet), imeSnipDesc(new.Snippet), old.Selection.Range, new.Selection.Range)
+			}
 			callVoidMethod(env, w.view, gioView.restartInput)
 			return
 		}
 		if old.Selection.Range != new.Selection.Range {
+			if imeDiagOn {
+				imeDiag("BRANCH=2 clearComposing old.Snip[%s] new.Snip[%s] old.Sel=%v new.Sel=%v",
+					imeSnipDesc(old.Snippet), imeSnipDesc(new.Snippet), old.Selection.Range, new.Selection.Range)
+			}
 			w.callbacks.SetComposingRegion(key.Range{Start: -1, End: -1})
 			callVoidMethod(env, w.view, gioView.updateSelection)
 		}

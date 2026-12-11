@@ -93,6 +93,24 @@ coordinates, a single `WM_POINTERUPDATE` (581) still at the press point, and
 at the press point; after it reported the whole path (positions 173 -> ... ->
 573). `app/internal/windows/windows.go` gains the `MK_LBUTTON` flag.
 
+## The fifth change (np5): IME diagnosis logging
+
+Not a behaviour change: a measurement build for notepad-go `U-MOB-14` (a Japanese preedit committing
+in the middle of a conversion). With `-tags imelog` the fork logs, on logcat:
+
+- `NPIME BRANCH=1 restartInput …` / `NPIME BRANCH=2 clearComposing …` from
+  `window.EditorStateChanged`, with the old/new snippet (range, rune length, content hash) and the
+  selection range (`app/diag_ime.go`, `app/os_android.go`);
+- `NPIME <method> …` for the `InputConnection` calls Gboard makes (`onCreateInputConnection`,
+  `restartInput`, `updateSelection`, `beginBatchEdit`, `endBatchEdit`, `commitText`,
+  `setComposingText`, `setComposingRegion`, `finishComposingText`, `setSelection`, `sendKeyEvent`,
+  `getTextBefore/AfterCursor`, `deleteSurroundingText*`) (`app/GioView.java`).
+
+Without the `imelog` tag the Go side compiles to no-ops (`app/diag_ime_off.go`) and behaves exactly
+as np4. The Java logging is unconditional (Java has no build tags), so np5 is a **diagnostic tag
+only**: notepad-go's `main` stays on np4 and only the throwaway branch `diag/u-mob-14-ime` replaces
+with np5.
+
 ## Version
 
 Tagged `v0.10.3-np1` from upstream v0.10.3 with only `app/os_windows.go` changed;
@@ -100,4 +118,7 @@ Tagged `v0.10.3-np1` from upstream v0.10.3 with only `app/os_windows.go` changed
 `v0.10.3-np3` adds the Windows file drop above (`app/filedrop.go`, `app/os_windows.go`,
 `app/window.go`, `app/internal/windows/windows.go`) on top of np2;
 `v0.10.3-np4` adds the Windows mouse-drag movement bridge above (`app/os_windows.go`,
-`app/internal/windows/windows.go`) on top of np3.
+`app/internal/windows/windows.go`) on top of np3;
+`v0.10.3-np5` adds the `imelog` IME diagnosis logging above on top of np4 (`app/diag_ime.go`,
+`app/diag_ime_off.go`, `app/os_android.go`, `app/GioView.java`); it is a measurement build, not a
+behaviour fix.

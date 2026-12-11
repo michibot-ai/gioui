@@ -67,9 +67,37 @@ which keeps the change inside `app`.
 `app/internal/windows` gains the shell32 entry points (`DragAcceptFiles`,
 `DragQueryFileW`, `DragQueryPoint`, `DragFinish`) and `WM_DROPFILES`.
 
+## The fourth change (np4): mouse drag movement on Windows
+
+On some Windows configurations the OS does not promote mouse *movement* to
+`WM_POINTERUPDATE`, even though `EnableMouseInPointer(1)` is in effect and the
+button changes still arrive as `WM_POINTERDOWN`/`WM_POINTERUP`. A drag then
+reaches the window only as legacy `WM_MOUSEMOVE`, which Gio does not read at
+all, so `gesture.Drag` is handed the press and the release and nothing between:
+in notepad-go the vertical scrollbar thumb jumped to the release position
+instead of following the pointer (`U-DESK-37`).
+
+`app/os_windows.go`: remember the pointer id of the mouse contact on
+`WM_POINTERDOWN` and clear it on `WM_POINTERUP`/`WM_POINTERCAPTURECHANGED`, then
+answer `WM_MOUSEMOVE` while the left button is down by feeding a `pointer.Move`
+for that id. `WM_MOUSEMOVE` coordinates are already client coordinates, unlike
+`WM_POINTER` ones, so they are used as-is. Nothing is removed: on a machine that
+does promote movement to `WM_POINTERUPDATE`, this only adds a second `Move` at
+the same position, which a position-based consumer such as `gesture.Drag` reads
+as no change.
+
+Measured on the VMware guest that shows the fault (SendInput drag, ~2.5s): the
+window received `WM_POINTERDOWN` (582), forty `WM_MOUSEMOVE` (0x200) with moving
+coordinates, a single `WM_POINTERUPDATE` (581) still at the press point, and
+`WM_POINTERUP` (583). Before the change `gesture.Drag` reported one `Drag` event
+at the press point; after it reported the whole path (positions 173 -> ... ->
+573). `app/internal/windows/windows.go` gains the `MK_LBUTTON` flag.
+
 ## Version
 
 Tagged `v0.10.3-np1` from upstream v0.10.3 with only `app/os_windows.go` changed;
 `v0.10.3-np2` adds the X11 change above, so np2 differs from np1 in `app/os_x11.go` only;
 `v0.10.3-np3` adds the Windows file drop above (`app/filedrop.go`, `app/os_windows.go`,
-`app/window.go`, `app/internal/windows/windows.go`) on top of np2.
+`app/window.go`, `app/internal/windows/windows.go`) on top of np2;
+`v0.10.3-np4` adds the Windows mouse-drag movement bridge above (`app/os_windows.go`,
+`app/internal/windows/windows.go`) on top of np3.

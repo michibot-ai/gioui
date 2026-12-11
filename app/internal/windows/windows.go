@@ -412,6 +412,9 @@ const (
 	MWMO_WAITALL        = 0x0001
 	MWMO_INPUTAVAILABLE = 0x0004
 
+	// Mouse message wParam flags.
+	MK_LBUTTON = 0x0001
+
 	WAIT_OBJECT_0 = 0
 
 	PM_REMOVE   = 0x0001

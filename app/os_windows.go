@@ -54,6 +54,12 @@ type window struct {
 	// frameDims stores the last seen window frame width and height.
 	frameDims image.Point
 	loop      *eventLoop
+
+	// mousePointerID is the pointer id of the mouse contact that is currently
+	// pressed, or 0 when no mouse button is down. It lets WM_MOUSEMOVE messages
+	// be fed into the pointer pipeline (see the WM_MOUSEMOVE case in windowProc
+	// and "np4" in FORK.md).
+	mousePointerID pointer.ID
 }
 
 const _WM_WAKEUP = windows.WM_USER + iota
@@ -336,6 +342,39 @@ func windowProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr
 		}
 
 		w.pointerUpdate(pi, pid, kind, lParam)
+
+		// Remember the mouse pointer id so that a drag the OS reports as
+		// WM_MOUSEMOVE, rather than WM_POINTERUPDATE, can still be bridged.
+		if pi.PointerType == windows.PT_MOUSE {
+			switch kind {
+			case pointer.Press:
+				w.mousePointerID = pid
+			case pointer.Release, pointer.Cancel:
+				w.mousePointerID = 0
+			}
+		}
+	case windows.WM_MOUSEMOVE:
+		// Some Windows configurations do not promote mouse movement to
+		// WM_POINTERUPDATE: a drag then arrives only as WM_MOUSEMOVE, which Gio
+		// does not otherwise read, so gesture.Drag sees the press and the
+		// release and nothing in between (notepad-go U-DESK-37: the scrollbar
+		// thumb jumped to the release position instead of following the
+		// pointer). Bridge the move onto the pointer that the preceding
+		// WM_POINTERDOWN introduced. Unlike WM_POINTER, WM_MOUSEMOVE
+		// coordinates are already client coordinates, so no ScreenToClient is
+		// needed.
+		if wParam&windows.MK_LBUTTON != 0 && w.mousePointerID != 0 {
+			x, y := coordsFromlParam(lParam)
+			w.ProcessEvent(pointer.Event{
+				Kind:      pointer.Move,
+				Source:    pointer.Mouse,
+				Position:  f32.Pt(float32(x), float32(y)),
+				PointerID: w.mousePointerID,
+				Buttons:   pointer.ButtonPrimary,
+				Time:      windows.GetMessageTime(),
+				Modifiers: getModifiers(),
+			})
+		}
 	case windows.WM_CANCELMODE:
 		w.ProcessEvent(pointer.Event{
 			Kind: pointer.Cancel,

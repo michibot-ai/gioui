@@ -1149,6 +1149,21 @@ func Java_org_gioui_GioView_imeToUTF16(env *C.JNIEnv, class C.jclass, handle C.j
 func (w *window) EditorStateChanged(old, new editorState) {
 	runInJVM(javaVM(), func(env *C.JNIEnv) {
 		if old.Snippet != new.Snippet {
+			// While the input method is composing it already knows the text it just changed (it
+			// sent the edit). Restarting the input method here closes the InputConnection, and the
+			// method ends the preedit as a result: Gboard committed a Japanese candidate in the
+			// middle of a conversion, losing the candidate list (notepad-go U-MOB-14, measured
+			// 2026-12-11 with the np5 diagnosis build — `BRANCH=1 restartInput` on a
+			// `setComposingText`, then `finishComposingText` from the IME). Report the selection
+			// and composing range instead, which keeps the session and the composition alive.
+			if new.compose.Start != -1 {
+				if imeDiagOn {
+					imeDiag("BRANCH=1 composing->updateSelection old.Snip[%s] new.Snip[%s] compose=%v new.Sel=%v",
+						imeSnipDesc(old.Snippet), imeSnipDesc(new.Snippet), new.compose, new.Selection.Range)
+				}
+				callVoidMethod(env, w.view, gioView.updateSelection)
+				return
+			}
 			if imeDiagOn {
 				imeDiag("BRANCH=1 restartInput old.Snip[%s] new.Snip[%s] old.Sel=%v new.Sel=%v",
 					imeSnipDesc(old.Snippet), imeSnipDesc(new.Snippet), old.Selection.Range, new.Selection.Range)

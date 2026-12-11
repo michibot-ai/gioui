@@ -111,6 +111,17 @@ as np4. The Java logging is unconditional (Java has no build tags), so np5 is a 
 only**: notepad-go's `main` stays on np4 and only the throwaway branch `diag/u-mob-14-ime` replaces
 with np5.
 
+## The sixth change (np6): do not restart the input method while it is composing
+
+`app/os_android.go`: on a snippet change, `EditorStateChanged` used to always call `restartInput()`.
+On Android that closes the `InputConnection`, and Gboard ends the preedit as a result, so a Japanese
+conversion committed on the first candidate and the candidate list was lost (notepad-go `U-MOB-14`;
+the np5 diagnosis build showed `BRANCH=1 restartInput` right after a `setComposingText`, followed by
+the IME's `finishComposingText`). While a composition is open (`new.compose.Start != -1`) the method
+already knows the text it just changed, so the change now reports the selection (`updateSelection`)
+instead of restarting. A snippet change with no composition still restarts, which is the case the
+restart exists for.
+
 ## Version
 
 Tagged `v0.10.3-np1` from upstream v0.10.3 with only `app/os_windows.go` changed;
@@ -122,3 +133,4 @@ Tagged `v0.10.3-np1` from upstream v0.10.3 with only `app/os_windows.go` changed
 `v0.10.3-np5` adds the `imelog` IME diagnosis logging above on top of np4 (`app/diag_ime.go`,
 `app/diag_ime_off.go`, `app/os_android.go`, `app/GioView.java`); it is a measurement build, not a
 behaviour fix.
+`v0.10.3-np6` adds the composition-aware restart above (`app/os_android.go`) on top of np5.
